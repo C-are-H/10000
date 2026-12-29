@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>10.000</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="10.000">
+<meta name="theme-color" content="#14503a">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#14503a;color:#fbf6e9;font:17px/1.4 system-ui,sans-serif;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:auto}
+h1{font:700 2.6rem Georgia,serif;margin:0 0 12px}
+input,button{font:inherit;border:0;border-radius:10px;padding:13px;min-height:48px}
+input{width:100%;background:#fbf6e9;color:#1d1a16}
+button{background:#e8b64c;color:#1d1a16;font-weight:700;cursor:pointer}
+button.alt{background:#fbf6e926;color:#fbf6e9}
+.row{display:flex;gap:8px;margin:8px 0}
+.row>*{flex:1}.row .x{flex:0 0 48px}
+#board{display:flex;gap:8px;overflow-x:auto;margin:16px 0;align-items:flex-start}
+.col{flex:1 0 96px;background:#0003;border-radius:10px;padding:8px;text-align:center;border:2px solid transparent}
+.col.on{border-color:#e8b64c}
+.name{overflow-wrap:anywhere}
+.sum{font:700 1.7rem Georgia,serif;font-variant-numeric:tabular-nums}
+ol{list-style:none;margin:6px 0 0;padding:6px 0 0;border-top:1px solid #fbf6e94d}
+#msg{min-height:1.4em;margin:6px 0;color:#ffd98a}
+</style>
+</head>
+<body>
+<main>
+<h1>10.000</h1>
+<section id="setup">
+  <p>Wer spielt mit? Die Reihenfolge hier ist die Wurfreihenfolge.</p>
+  <div id="names"></div>
+  <div class="row"><button class="alt" id="add">Spieler hinzufügen</button></div>
+  <div class="row"><button id="start">Spiel starten</button></div>
+</section>
+<section id="game" hidden>
+  <h2 id="turn" aria-live="polite"></h2>
+  <form id="form">
+    <input id="pts" inputmode="numeric" pattern="[0-9]*" placeholder="Erzielte Punkte" autocomplete="off">
+    <div class="row"><button type="button" class="alt" id="zero">Null</button><button>Punkte eintragen</button></div>
+  </form>
+  <p id="msg" role="alert"></p>
+  <div id="board"></div>
+  <div class="row"><button class="alt" id="undo">Rückgängig</button><button class="alt" id="again">Revanche</button><button class="alt" id="new">Neues Spiel</button></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='zehntausend';
+let players=[]; // {name, throws:[]}
+try{players=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(players))}catch(e){}};
+const sum=p=>p.throws.reduce((a,b)=>a+b,0);
+const count=()=>players.reduce((a,p)=>a+p.throws.length,0);
+const over=()=>players.some(p=>sum(p)>=10000)&&count()%players.length===0;
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+
+function addName(value=''){
+  const row=el('div','','row'), i=document.createElement('input'), x=el('button','✕','alt x');
+  i.value=value;i.maxLength=20;i.placeholder='Name';
+  x.setAttribute('aria-label','Spieler entfernen');
+  x.onclick=()=>{if($('names').children.length>1)row.remove()};
+  row.append(i,x);$('names').append(row);
+}
+function render(){
+  const playing=players.length>0;
+  $('setup').hidden=playing;$('game').hidden=!playing;
+  if(!playing)return;
+  const end=over(), cur=count()%players.length, best=Math.max(...players.map(sum));
+  const winners=players.filter(p=>sum(p)===best).map(p=>p.name);
+  $('form').hidden=end;
+  $('turn').textContent=end
+    ?(winners.length>1?'Unentschieden: '+winners.join(' und '):winners[0]+' gewinnt')+' mit '+best.toLocaleString('de-DE')+' Punkten'
+    :players[cur].name+' ist dran';
+  $('msg').textContent=!end&&best>=10000?'Letzte Runde! Alle ziehen noch nach.':'';
+  $('board').replaceChildren(...players.map((p,n)=>{
+    const c=el('div','','col'+((end?sum(p)===best:n===cur)?' on':'')), list=el('ol','');
+    list.append(...p.throws.map(v=>el('li',v)));
+    c.append(el('div',p.name,'name'),el('div',sum(p).toLocaleString('de-DE'),'sum'),list);
+    return c;
+  }));
+}
+function enter(v){
+  if(over())return;
+  players[count()%players.length].throws.push(v);
+  $('pts').value='';save();render();
+}
+$('add').onclick=()=>addName();
+$('start').onclick=()=>{
+  const names=[...$('names').querySelectorAll('input')].map((i,n)=>i.value.trim()||'Spieler '+(n+1));
+  players=names.map(name=>({name,throws:[]}));save();render();
+};
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const v=Number($('pts').value);
+  if(!Number.isInteger(v)||v<=0||v%50){$('msg').textContent='Bitte Punkte in 50er-Schritten eingeben, oder „Null“ tippen.';return}
+  enter(v);
+};
+$('zero').onclick=()=>enter(0);
+$('undo').onclick=()=>{
+  if(!count())return;
+  players[(count()-1)%players.length].throws.pop();save();render();
+};
+// Zweites Tippen bestätigt, damit kein Spielstand versehentlich verloren geht
+function confirmTap(id,action){
+  const b=$(id),label=b.textContent;let t;
+  b.onclick=()=>{
+    if(b.textContent===label){b.textContent='Sicher?';t=setTimeout(()=>b.textContent=label,3000);return}
+    clearTimeout(t);b.textContent=label;action();save();render();
+  };
+}
+// Der Verlierer beginnt, die Sitzreihenfolge bleibt erhalten
+confirmTap('again',()=>{
+  const scores=players.map(sum), i=scores.indexOf(Math.min(...scores));
+  players=[...players.slice(i),...players.slice(0,i)];
+  players.forEach(p=>p.throws=[]);
+});
+confirmTap('new',()=>{$('names').replaceChildren();players.forEach(p=>addName(p.name));players=[]});
+addName();addName();render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
